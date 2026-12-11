@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Follow-up · Tableau de bord</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fb;color:#22233b;font:15px/1.5 system-ui,sans-serif}main{max-width:990px;margin:auto;padding:32px 20px}header{background:#211c3e;color:white;padding:25px;border-radius:20px;display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap}h1,h2,h3,p{margin:0 0 8px}header p{color:#ddd5fc;margin:0}nav,.row,.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}nav{margin:20px 0}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #dcd8ed;background:#fff;color:#302653;border-radius:9px;padding:8px 13px}button.primary,button[aria-current=true]{background:#6246ba;color:white;border-color:#6246ba}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9d86f7;outline-offset:2px}article,form,.panel{background:white;border:1px solid #e8e4f3;border-radius:14px;padding:18px;margin-bottom:12px}article header{display:block;background:none;color:inherit;padding:0}small,.muted{color:#57536d}.tag{background:#eee8ff;color:#483080;padding:4px 8px;border-radius:6px;font-size:13px}.details{margin:10px 0;background:#f5f2ff;padding:12px;border-radius:9px;white-space:pre-wrap}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}form h2,form .actions,form p{grid-column:1/-1}label{display:grid;gap:4px}input,select{width:100%;min-width:0;border:1px solid #cac4dd;border-radius:8px;padding:8px;background:white;color:#22233b}.actions{margin-top:12px}summary{cursor:pointer}#status{min-height:24px;color:#44318d}section[hidden],form[hidden]{display:none}dt{font-weight:650}dd{margin:0 0 10px}.spacer{justify-content:space-between}.itemDate{font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Follow-up</h1><p>Les réponses dont tes projets dépendent.</p></div><button id="add" class="primary">+ Nouveau suivi</button></header>
+<nav aria-label="Sections"><button data-tab="queue" aria-current="true">À traiter</button><button data-tab="tracking">Mes suivis</button><button data-tab="rules">Règles</button></nav>
+<p class="muted">Simulation · Données fictives · <label style="display:inline">Jour de simulation <input id="today" style="width:auto" type="date" value="2026-12-11"></label></p>
+<div id="status" role="status"></div>
+<form id="form" hidden>
+<h2>Nouveau suivi</h2>
+<label>Livrable attendu<input name="item" required maxlength="120" placeholder="Validation accessibilité"></label>
+<label>Expert<input name="person" required maxlength="60" placeholder="Camille"></label>
+<label>Date butoir<input name="due" type="date" required></label>
+<label>Canal préféré<select name="channel"><option>Gmail</option><option>Slack</option><option>Teams</option></select></label>
+<label>Fréquence<select name="pace"><option value="default">Règle par défaut</option><option value="2">Tous les 2 jours</option><option value="3">Tous les 3 jours</option><option value="7">Après une semaine</option><option value="0">Aucune relance récurrente</option></select></label>
+<label>Date promise, si connue<input name="promise" type="date"></label>
+<div class="actions"><button class="primary">Ajouter le suivi</button><button type="button" id="cancel">Annuler</button></div>
+</form>
+<section id="queue"><h2>À traiter</h2><div id="queue-list"></div></section>
+<section id="tracking" hidden><h2>Mes suivis</h2><div id="tracking-list"></div></section>
+<section id="rules" hidden><h2>Règles</h2>
+<div class="panel"><label>Sans date promise, relancer par défaut<select id="pace"><option value="2">Tous les 2 jours</option><option value="3">Tous les 3 jours</option><option value="7">Après une semaine</option><option value="0">Jamais automatiquement</option></select></label></div>
+<div class="panel"><dl><dt>Demande initiale</dt><dd>Confirmer que l’expert peut prendre le sujet, demander une date et préciser la date butoir.</dd><dt>Date confirmée</dt><dd>Mettre en pause les relances et proposer un rappel la veille de la date promise.</dd><dt>Engagement en retard ou après la date butoir</dt><dd>Te demander de décider de la suite.</dd><dt>Canal de communication</dt><dd>Préparer un brouillon pour Gmail. Sur Slack et Teams, te proposer le message à copier.</dd><dt>Réponse ambiguë</dt><dd>Te laisser confirmer la date ou reprendre le suivi.</dd></dl></div></section>
+</main>
+<script>
+const defaults = [
+ {id:1,item:'le chiffrage des intégrations',person:'Nora',due:'2026-12-18',channel:'Gmail',pace:'default',last:'2026-12-08',promise:''},
+ {id:2,item:'la validation accessibilité',person:'Camille',due:'2026-12-16',channel:'Gmail',pace:'7',last:'2026-12-08',promise:'2026-12-12'},
+ {id:3,item:'la validation sécurité',person:'Alex',due:'2026-12-16',channel:'Teams',pace:'2',last:'2026-12-08',promise:'2026-12-17'},
+ {id:4,item:'les critères de recette',person:'Sam',due:'2026-12-18',channel:'Slack',pace:'0',last:'2026-12-09',promise:'2026-12-15'}
+];
+const el = id => document.getElementById(id);
+const key = 'input-followup-demo-v1';
+let state = {items:defaults,pace:'3'};
+try { state = JSON.parse(localStorage.getItem(key)) || state; } catch {}
+const save = message => {try {localStorage.setItem(key,JSON.stringify(state));} catch {} el('status').textContent=message; render();};
+const date = value => Date.parse(value+'T00:00:00Z') / 86400000;
+const display = value => new Intl.DateTimeFormat('fr-FR',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+function action(item) {
+ const today=date(el('today').value), due=date(item.due), promised=date(item.promise), last=date(item.last);
+ if (item.done) return 'Reçu';
+ if (promised>due) return 'Date promise après la date butoir';
+ if (today>=due) return 'Date butoir atteinte';
+ if (item.review) return 'Réponse à vérifier';
+ if (promised<today) return 'Date promise dépassée';
+ if (item.draft) return 'Brouillon prêt';
+ if (item.promise) return today===promised-1 && item.reminded!==item.promise ? 'Rappel pour demain' : 'Date confirmée';
+ if (!item.last) return 'Demander une date';
+ const pace=Number(item.pace==='default'?state.pace:item.pace);
+ return pace && today>last && today>=Math.min(last+pace,due-1) ? 'Demander une date' : 'En attente';
+}
+const text = (tag,value,cls) => { const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node; };
+const button = (label,handler,cls) => {const node=text('button',label,cls);node.type='button';node.onclick=handler;return node;};
+function switchTab(tab) {
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.tab===tab)));
+ for(const name of ['queue','tracking','rules']) el(name).hidden=name!==tab;
+}
+function card(item,kind,actionName) {
+ const node=document.createElement('article');
+ const caption=item.person+' · '+item.channel+' · Date butoir '+display(item.due);
+ const pace=item.pace==='default'?state.pace:item.pace;
+ const settings=Number(pace)?'Relance tous les '+pace+' jours sans date':'Aucune relance récurrente';
+ node.append(text('span',actionName,'tag'),text('h3',item.item),text('p',caption,'itemDate'),
+   text('p',settings+(item.promise?' · Date promise '+display(item.promise):''),'muted'));
+ if(item.done) return node;
+ const controls=document.createElement('div');
+ controls.className='actions';
+ if(item.draft || ['Demander une date','Rappel pour demain'].includes(actionName)) {
+   const reminder=item.draft?item.draft==='Rappel pour demain':actionName==='Rappel pour demain';
+   const body=reminder
+     ? 'Hello '+item.person+', petit check pour '+item.item+'. C’est toujours bon pour demain ? Merci !'
+     : 'Hello '+item.person+', est-ce que tu peux me confirmer que tu peux prendre en charge '+item.item+' et me donner de la visibilité sur quand tu pourras me l’envoyer ? J’en ai besoin au plus tard le '+display(item.due)+'. Merci !';
+   const details=document.createElement('details');
+   details.append(text('summary','Voir le message'),text('p',body,'details'));
+   node.append(details);
+   if(item.channel==='Gmail'&&!item.draft) controls.append(button('Préparer le brouillon',()=>{item.draft=actionName;save('Brouillon préparé dans la simulation.');},'primary'));
+   if(item.draft||item.channel!=='Gmail') controls.append(button('Marquer comme relancé',()=>{item.last=el('today').value;if(reminder)item.reminded=item.promise;delete item.draft;save('Relance enregistrée.');}));
+ }
+ if(kind==='tracking'||actionName==='Réponse à vérifier'||actionName.includes('Date promise')) {
+   const label=text('label','Date promise');
+   const input=document.createElement('input');input.type='date';input.value=item.promise;
+   label.append(input);
+   controls.append(label,button('Mettre à jour',()=>{item.promise=input.value;item.review=false;delete item.draft;save('Suivi mis à jour.');}));
+ }
+ if(kind==='tracking') controls.append(button('Simuler une réponse à vérifier',()=>{item.review=true;delete item.draft;save('Réponse ajoutée à la file de vérification.');switchTab('queue');}));
+ controls.append(button('Marquer reçu',()=>{item.done=true;delete item.draft;save('Livrable marqué reçu.');}));
+ node.append(controls);
+ return node;
+}
+function render() {
+ const actionable=state.items.filter(item=>!['En attente','Date confirmée','Reçu'].includes(action(item)));
+ el('queue-list').replaceChildren(...actionable.map(item=>card(item,'queue',action(item))));
+ if(!actionable.length) el('queue-list').append(text('p','Aucun suivi à traiter pour cette date.','panel'));
+ el('tracking-list').replaceChildren(...state.items.map(item=>card(item,'tracking',action(item))));
+ el('pace').value=state.pace;
+ document.querySelector('[data-tab=queue]').textContent='À traiter · '+actionable.length;
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+el('add').onclick=()=>{el('form').hidden=false;el('form').elements.item.focus();};
+el('cancel').onclick=()=>{el('form').hidden=true;};
+el('pace').onchange=event=>{state.pace=event.target.value;save('Fréquence par défaut enregistrée.');};
+el('today').onchange=event=>{if(!event.target.value)event.target.value='2026-12-11';render();};
+el('form').onsubmit=event=>{
+ event.preventDefault();
+ const fields=Object.fromEntries(new FormData(event.currentTarget));
+ state.items.unshift({...fields,id:Date.now(),last:''});
+ event.currentTarget.reset();event.currentTarget.hidden=true;
+ switchTab('tracking');save('Nouveau suivi ajouté.');
+};
+render();
+</script>
+</body>
+</html>

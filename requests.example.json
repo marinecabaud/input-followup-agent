@@ -1,0 +1,17 @@
+{
+  "account": "pm@example.com",
+  "timezone": "America/Los_Angeles",
+  "requests": [
+    {
+      "thread_id": "REPLACE_WITH_GMAIL_API_THREAD_ID",
+      "request_message_id": "REPLACE_WITH_ORIGINAL_GMAIL_API_MESSAGE_ID",
+      "name": "Camille",
+      "email": "camille@example.com",
+      "input": "the accessibility sign-off",
+      "deadline": "2026-12-18",
+      "cadence": "standard",
+      "channel": "gmail",
+      "language": "en"
+    }
+  ]
+}
